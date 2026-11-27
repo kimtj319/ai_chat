@@ -5,6 +5,7 @@ import { config, parseEndpointEntries } from "../config.js";
 import { writeFileAtomic } from "../storage/atomic.js";
 import { withLock } from "../storage/mutex.js";
 import type { VllmEndpoint } from "../config.js";
+import { pacedFetch } from "./ratePacer.js";
 
 /**
  * Serving endpoints from an editable file, merged with VLLM_ENDPOINTS.
@@ -305,7 +306,7 @@ export async function probeEndpoint(baseUrl: string, apiKey?: string): Promise<P
   const started = Date.now();
   let res: Response;
   try {
-    res = await fetch(`${baseUrl}/models`, { headers: requestHeaders({ apiKey }, false), signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
+    res = await pacedFetch(`${baseUrl}/models`, { headers: requestHeaders({ apiKey }, false), signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
   } catch (err) {
     return {
       ok: false,

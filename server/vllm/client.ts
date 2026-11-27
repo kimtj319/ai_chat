@@ -5,6 +5,8 @@ import { endpointsRevision, listEndpoints, reportedWindow, requestHeaders } from
 import { configuredContextLength } from "./contextLengths.js";
 import { probeModels, type ModelCapability } from "./capability.js";
 import { acquireModelSlot, waitingAhead, type SlotPriority } from "./concurrency.js";
+import { pacedFetch } from "./ratePacer.js";
+import { reasoningIsFixed } from "../chat/reasoningProfiles.js";
 
 interface ModelsListResponse {
   /** context_length is OpenRouter's name for the same number. */
@@ -45,7 +47,7 @@ function warnOnce(key: string, message: string): void {
 
 /** What one endpoint's /models lists, narrowed to its allow list. No probing. */
 async function listEndpointModels(endpoint: VllmEndpoint, signal?: AbortSignal): Promise<NonNullable<ModelsListResponse["data"]>> {
-  const res = await fetch(`${endpoint.baseUrl}/models`, {
+  const res = await pacedFetch(`${endpoint.baseUrl}/models`, {
     headers: requestHeaders(endpoint, false),
     signal,
   });
@@ -365,7 +367,7 @@ export async function countPromptTokens(
   }
   const timeout = AbortSignal.timeout(TOKENIZE_TIMEOUT_MS);
   try {
-    const res = await fetch(`${root}/tokenize`, {
+    const res = await pacedFetch(`${root}/tokenize`, {
       method: "POST",
       headers: requestHeaders(endpoint, true),
       body: JSON.stringify({
@@ -568,11 +570,20 @@ export async function streamChatCompletion(
   if (body.thinking_token_budget !== undefined && thinkingBudgetRefused(endpoint, body.model)) {
     body = withoutThinkingBudget(body);
   }
+  // A "fixed" model gets no reasoning field from any caller — the side calls
+  // (title, summaries, wrap-up) included, which ask for enable_thinking:false
+  // on their own. K-EXAONE 2.5 answers that with its English deliberation in
+  // the content ("We need answer in Korean likely…"); left alone it keeps the
+  // thought in reasoning and the answer clean (measured 2026-11-09).
+  if (reasoningIsFixed(body.model)) {
+    const { chat_template_kwargs: _kwargs, thinking_token_budget: _budget, ...rest } = body;
+    body = rest;
+  }
   const release = await acquireModelSlot(modelSlotKey(endpoint, body.model), signal, config.modelMaxConcurrency, priority);
   signal.addEventListener("abort", release, { once: true });
   let res: Response;
   try {
-    res = await fetch(`${endpoint.baseUrl}/chat/completions`, {
+    res = await pacedFetch(`${endpoint.baseUrl}/chat/completions`, {
       method: "POST",
       headers: requestHeaders(endpoint, true),
       body: JSON.stringify({ ...body, messages: toWire(body.messages) }),
@@ -698,7 +709,7 @@ export async function createEmbedding(
   input: string,
   signal?: AbortSignal,
 ): Promise<EmbeddingResult> {
-  const res = await fetch(`${endpoint.baseUrl}/embeddings`, {
+  const res = await pacedFetch(`${endpoint.baseUrl}/embeddings`, {
     method: "POST",
     headers: requestHeaders(endpoint, true),
     body: JSON.stringify({ model, input }),

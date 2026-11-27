@@ -1,7 +1,7 @@
 /**
  * Contract every tool module must implement. Drop a new file into
  * server/tools/ exporting one of these, register it in server/tools/index.ts,
- * and it's available to the model — see README.md "Adding a tool".
+ * and it's available to the model — see CLAUDE.md "도구" (도구 추가).
  */
 /**
  * Reserved namespace for tools discovered from an MCP server, whose names are

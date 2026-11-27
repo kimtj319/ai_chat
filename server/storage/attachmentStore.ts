@@ -151,7 +151,7 @@ export async function sweepConversationAttachments(
  * Only {DATA_DIR}/owners is walked. The pre-accounts {DATA_DIR}/sessions
  * directories are deliberately left alone — they belong to no account, nothing
  * can reach them any more, and deleting someone's history to tidy up would be
- * the worse failure (README, "Storage").
+ * the worse failure (CLAUDE.md, "저장소").
  *
  * The conversation file is read directly rather than through conversationStore,
  * which imports this module to delete a conversation's attachments — going the

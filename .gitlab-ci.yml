@@ -1,0 +1,90 @@
+# ai-console 태그를 단 사내 Linux amd64 Docker Runner에서 실행한다.
+# 이미지 job의 rootless BuildKit에 필요한 user namespace/mount 권한은 Runner에서 허용해야 한다.
+# main은 앱 검증 후 이미지 수동 게시, MR은 앱 검증만 실행한다.
+# v1.0.0 또는 v1.0.0-rc.1 형식의 Git 태그 push는 이미지도 자동 게시한다.
+# 이미지 태그는 릴리스 태그 이름 대신 전체 커밋 SHA를 사용한다.
+workflow:
+  auto_cancel:
+    on_new_commit: interruptible
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+stages:
+  - build
+  - publish
+
+default:
+  tags:
+    - ai-console
+  interruptible: true
+
+build_app:
+  stage: build
+  image: node:22-bookworm
+  cache:
+    key:
+      prefix: npm-node22
+      files:
+        - package-lock.json
+    paths:
+      - .npm/
+  script:
+    - npm ci --cache .npm --prefer-offline --no-audit --no-fund
+    - npm test
+    - npm run build
+    - npm run build:server
+  artifacts:
+    expire_in: 1 day
+    paths:
+      - dist/
+      - dist-server/
+
+publish_image:
+  stage: publish
+  image:
+    name: moby/buildkit:rootless
+    entrypoint: [""]
+  needs:
+    - job: build_app
+      artifacts: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && ($CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "web")'
+      when: manual
+      allow_failure: true
+  variables:
+    BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
+  interruptible: false
+  resource_group: container-registry
+  before_script:
+    - umask 077
+    - mkdir -p "$HOME/.docker"
+    - |
+      printf '{"auths":{"%s":{"auth":"%s"}}}\n' \
+        "$CI_REGISTRY" \
+        "$(printf '%s:%s' "$CI_REGISTRY_USER" "$CI_REGISTRY_PASSWORD" | base64 | tr -d '\n')" \
+        > "$HOME/.docker/config.json"
+  script:
+    - |
+      set --
+      case "${CI_COMMIT_BEFORE_SHA:-}" in
+        ""|0000000000000000000000000000000000000000) ;;
+        *) set -- --import-cache "type=registry,ref=$CI_REGISTRY_IMAGE:$CI_COMMIT_BEFORE_SHA" ;;
+      esac
+      buildctl-daemonless.sh build \
+        "$@" \
+        --frontend dockerfile.v0 \
+        --local context=. \
+        --local dockerfile=. \
+        --opt platform=linux/amd64 \
+        --opt "label:org.opencontainers.image.source=$CI_PROJECT_URL" \
+        --opt "label:org.opencontainers.image.revision=$CI_COMMIT_SHA" \
+        --export-cache type=inline \
+        --output "type=image,name=$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA,push=true" \
+        --metadata-file image-metadata.json
+  artifacts:
+    expire_in: 1 week
+    paths:
+      - image-metadata.json

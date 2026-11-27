@@ -49,7 +49,7 @@ export function groupFile(groupId: string): string {
  * 21 anonymous session directories on the deployed server cannot be attributed
  * to any account, so nothing reads that path any more — they stay on disk,
  * untouched and unreachable, rather than being migrated onto a guessed owner or
- * deleted (README, "Storage").
+ * deleted (CLAUDE.md, "저장소").
  */
 export function ownersRoot(): string {
   return path.join(config.dataDir, "owners");

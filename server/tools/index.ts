@@ -30,7 +30,7 @@ import { createDocumentTool } from "./createDocument.js";
 import { SCHEDULE_TOOLS } from "./schedule.js";
 
 // Registering a new tool = write a file exporting a ToolDefinition, then add it here.
-// See README.md "Adding a tool" for the full walkthrough.
+// See CLAUDE.md "도구" (도구 추가) for the full walkthrough.
 const ALL_TOOLS: ToolDefinition[] = [
   calculatorTool,
   getCurrentTimeTool,

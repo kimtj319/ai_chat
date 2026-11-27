@@ -1,6 +1,7 @@
 import { config } from "../config.js";
 import type { VllmEndpoint } from "../config.js";
 import { requestHeaders } from "./endpoints.js";
+import { pacedFetch } from "./ratePacer.js";
 
 /**
  * What a served model can actually do, measured instead of assumed.
@@ -74,7 +75,7 @@ interface Attempt {
 async function post(endpoint: VllmEndpoint, path: string, body: unknown, shape: (json: unknown) => boolean): Promise<Attempt> {
   let res: Response;
   try {
-    res = await fetch(`${endpoint.baseUrl}${path}`, {
+    res = await pacedFetch(`${endpoint.baseUrl}${path}`, {
       method: "POST",
       headers: requestHeaders(endpoint, true),
       body: JSON.stringify(body),
